@@ -49,10 +49,10 @@ make stratio-chart version=1.15.20-0.1.0-SNAPSHOT
 
 The CI prefixes every base image with its pull registry (`qa.int.stratio.com/`), except in `FROM` lines that
 already name it. That is why `stratio/kube-webhook-certgen.Dockerfile` uses `distroless/static:nonroot`, which only
-exists behind that registry (as in Stratio's oauth2-proxy). The base built by the pipeline is not behind it: it is
-in the registry the build has just pushed it to (staging in PRs, snapshots in branches). So the `Jenkinsfile` builds
-it first and passes it to `make package` (`STRATIO_BASE_IMAGE`), which writes `target/controller.Dockerfile`:
-`rootfs/Dockerfile` with that image in its `FROM`.
+exists behind that registry (as in Stratio's oauth2-proxy). The base built by the pipeline is not behind it: with
+`GRYPE_TEST`, hose pushes it to its grype registry and then copies it to staging (PRs) or snapshots (branches). So the
+`Jenkinsfile` builds it first and passes its name in the grype registry to `make package` (`STRATIO_BASE_IMAGE`),
+which writes `target/controller.Dockerfile`: `rootfs/Dockerfile` with that image in its `FROM`.
 
 ## Syncing with upstream
 
