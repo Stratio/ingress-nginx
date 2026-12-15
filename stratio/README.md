@@ -20,7 +20,7 @@ Built by Jenkins (hose) on every push and PR. All of them get the same version:
 | Artifact | Source | Notes |
 | --- | --- | --- |
 | `stratio/ingress-nginx-base` | `images/nginx/rootfs` | nginx with Chainguard's patches. Upstream's `NGINX_BASE` (`registry.k8s.io/ingress-nginx/nginx:v2.2.8`) is frozen and lacks them. Only used as the controller's base: not pushed to ECR, not deployed. |
-| `stratio/ingress-nginx-controller` | `rootfs/Dockerfile` | `BASE_IMAGE` = the image above. amd64, no chroot variant. |
+| `stratio/ingress-nginx-controller` | `rootfs/Dockerfile` | On top of the image above (`target/controller.Dockerfile`, see below). amd64, no chroot variant. |
 | `stratio/ingress-nginx-kube-webhook-certgen` | `images/kube-webhook-certgen/rootfs` | Packaged by `stratio/kube-webhook-certgen.Dockerfile`: upstream's Dockerfile cannot be built by hose. |
 | `ingress-nginx` chart | `charts/ingress-nginx` | Packaged by `stratio/chart.sh`, with the images above as defaults and no digests. The chart in the repo is not changed. |
 
@@ -47,9 +47,12 @@ sed 's|^FROM |FROM qa.int.stratio.com/|' stratio/kube-webhook-certgen.Dockerfile
 make stratio-chart version=1.15.20-0.1.0-SNAPSHOT
 ```
 
-The CI prefixes every base image with its registry (`qa.int.stratio.com/`). That is why `BASE_IMAGE` is
-passed without a registry, and why `stratio/kube-webhook-certgen.Dockerfile` uses `distroless/static:nonroot`,
-which only exists behind that registry (as in Stratio's oauth2-proxy).
+The CI prefixes every base image with its pull registry (`qa.int.stratio.com/`), except in `FROM` lines that
+already name it. That is why `stratio/kube-webhook-certgen.Dockerfile` uses `distroless/static:nonroot`, which only
+exists behind that registry (as in Stratio's oauth2-proxy). The base built by the pipeline is not behind it: it is
+in the registry the build has just pushed it to (staging in PRs, snapshots in branches). So the `Jenkinsfile` builds
+it first and passes it to `make package` (`STRATIO_BASE_IMAGE`), which writes `target/controller.Dockerfile`:
+`rootfs/Dockerfile` with that image in its `FROM`.
 
 ## Syncing with upstream
 
@@ -62,7 +65,9 @@ Check for a new tag at least every week, and whenever a CVE affecting ingress-ng
    (from `GOLANG_VERSION`). If the branch is already up to date, it says so and changes nothing.
 3. If it lists upstream changes in files that `stratio/` depends on, check them:
    - `build/build.sh`, `Makefile`: variables and outputs used by `stratio/build.sh`;
-   - `rootfs/Dockerfile`, `images/nginx/rootfs/Dockerfile`: build arguments and contexts in the `Jenkinsfile`;
+   - `rootfs/Dockerfile`: its `FROM ${BASE_IMAGE}` line, which `stratio/build.sh` replaces (it fails if it is gone),
+     and the build arguments and context in the `Jenkinsfile`;
+   - `images/nginx/rootfs/Dockerfile`: build arguments and context in the `Jenkinsfile`;
    - `images/kube-webhook-certgen/rootfs/Dockerfile`: mirror it in `stratio/kube-webhook-certgen.Dockerfile`;
    - `charts/ingress-nginx/values.yaml`: image keys set by `stratio/chart.sh` (it fails if a new default image appears);
    - `.github/workflows`: see below.

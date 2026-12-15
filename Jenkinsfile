@@ -13,15 +13,18 @@ hose {
     GRYPE_TEST = true
 
     DEV = { config ->
-        doPackage(conf: config, parameters: 'GOCACHE=/tmp')
         // nginx with Chainguard's CVE backports (NGINX_BASE upstream is frozen). Only the base of the
-        // controller: built alone because doDockers builds in parallel, and not pushed to ECR.
+        // controller: built first and alone because doDockers builds in parallel, and not pushed to ECR.
         doDocker(conf: config, image: 'ingress-nginx-base',
                  context: 'images/nginx/rootfs', dockerfile: 'images/nginx/rootfs/Dockerfile')
+        // The base is only in the registry hose has just pushed it to (staging in PRs, snapshots in branches),
+        // which its pull registry does not serve: make package writes it as the FROM of target/controller.Dockerfile.
+        def baseRegistry = doDockers.selectTargetContainerRegistry(true).url
+        def baseImage = "${baseRegistry}/stratio/ingress-nginx-base:${config.INTERNAL_VERSION}"
+        doPackage(conf: config, parameters: "GOCACHE=/tmp STRATIO_BASE_IMAGE=${baseImage}")
         doDockers(conf: config, dockerImages: [
-            [conf: config, image: 'ingress-nginx-controller', context: 'rootfs', dockerfile: 'rootfs/Dockerfile',
-             // without registry: hose prefixes every FROM with its pull registry
-             buildargs: ["BASE_IMAGE=stratio/ingress-nginx-base:${config.INTERNAL_VERSION}", 'TARGETARCH=amd64']],
+            [conf: config, image: 'ingress-nginx-controller', context: 'rootfs',
+             dockerfile: 'target/controller.Dockerfile', buildargs: ['TARGETARCH=amd64']],
             [conf: config, image: 'ingress-nginx-kube-webhook-certgen',
              context: 'images/kube-webhook-certgen/rootfs', dockerfile: 'stratio/kube-webhook-certgen.Dockerfile'],
         ])

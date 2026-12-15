@@ -11,9 +11,10 @@ ARCH ?= amd64
 change-version:
 	test -z "$(version)" || echo "$(version)" > VERSION
 
-# hose doPackage: controller and kube-webhook-certgen binaries.
+# hose doPackage: controller and kube-webhook-certgen binaries, and the controller's Dockerfile on top of
+# STRATIO_BASE_IMAGE (set by the Jenkinsfile).
 package:
-	stratio/build.sh "$(version)"
+	stratio/build.sh "$(version)" "$(STRATIO_BASE_IMAGE)"
 
 # hose doHelmChart(helmTarget: 'stratio-chart'): chart with Stratio images in target/.
 stratio-chart:
