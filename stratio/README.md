@@ -22,7 +22,7 @@ Built by Jenkins (hose) on every push and PR. All of them get the same version:
 | `stratio/ingress-nginx-base` | `images/nginx/rootfs` | nginx with Chainguard's patches. Upstream's `NGINX_BASE` (`registry.k8s.io/ingress-nginx/nginx:v2.2.8`) is frozen and lacks them. Only used as the controller's base: not pushed to ECR, not deployed. |
 | `stratio/ingress-nginx-controller` | `rootfs/Dockerfile` | On top of the image above (`target/controller.Dockerfile`, see below). amd64, no chroot variant. |
 | `stratio/ingress-nginx-kube-webhook-certgen` | `images/kube-webhook-certgen/rootfs` | Packaged by `stratio/kube-webhook-certgen.Dockerfile`: upstream's Dockerfile cannot be built by hose. |
-| `ingress-nginx` chart | `charts/ingress-nginx` | Packaged by `stratio/chart.sh`, with the images above as defaults and no digests. The chart in the repo is not changed. |
+| `ingress-nginx` chart | `charts/ingress-nginx` | Packaged by `stratio/chart.sh`, with the images above as defaults and no digests (set with `stratio/set-values.awk`: hose's helm container has no yq). The chart in the repo is not changed. |
 
 ## Version
 
@@ -43,7 +43,7 @@ docker build -t ingress-nginx-controller:dev --build-arg BASE_IMAGE=ingress-ngin
   --build-arg TARGETARCH=amd64 -f rootfs/Dockerfile rootfs
 sed 's|^FROM |FROM qa.int.stratio.com/|' stratio/kube-webhook-certgen.Dockerfile |   # as the CI does, see below
   docker build -t ingress-nginx-kube-webhook-certgen:dev -f - images/kube-webhook-certgen/rootfs
-# Chart (needs helm and yq v4), in target/:
+# Chart (needs helm), in target/:
 make stratio-chart version=1.15.20-0.1.0-SNAPSHOT
 ```
 
