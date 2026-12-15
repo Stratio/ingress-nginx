@@ -4,9 +4,14 @@
 [chainguard-forks/ingress-nginx](https://github.com/chainguard-forks/ingress-nginx), which keeps backporting CVE
 fixes to the v1.15 line but publishes neither images nor charts.
 
-`branch-1.15` is upstream's code plus **new files only**, so that merging upstream never conflicts:
+`branch-1.15-0.1` is upstream's code plus **new files only**, so that merging upstream never conflicts:
 `Jenkinsfile`, `VERSION`, `stratio/` and the first line of the `Makefile` (`-include stratio/stratio.mk`).
 The `branch-1.x` branches built from kubernetes/ingress-nginx are legacy.
+
+The CI requires the name `branch-<upstream line>-<X.Y of VERSION>`: `1.15` must be a prefix of
+`UPSTREAM_VERSION` and `0.1` the start of `VERSION`. That is why syncing with upstream (`1.15.20` → `1.15.21`) keeps
+the branch, and bumping `VERSION` to `0.2.0` needs a new `branch-1.15-0.2`. The release job takes its branch from
+`NEXT_VERSION` the same way: `1.15-0.1.0` releases `1.15.<upstream patch>-0.1.0` from `branch-1.15-0.1`.
 
 ## Artifacts
 
@@ -51,7 +56,7 @@ which only exists behind that registry (as in Stratio's oauth2-proxy).
 For now this is a **manual** process. Chainguard tags `controller-v1.15.*` on Mondays when there are changes.
 Check for a new tag at least every week, and whenever a CVE affecting ingress-nginx is published.
 
-1. From an up-to-date `branch-1.15`, create a branch: `git switch -c sync/upstream branch-1.15`.
+1. From an up-to-date `branch-1.15-0.1`, create a branch: `git switch -c sync/upstream branch-1.15-0.1`.
 2. Run `stratio/sync-upstream.sh`. It fetches the upstream tags (into `refs/upstream-tags/`, never pushed),
    merges the latest one of the line and commits the new `UPSTREAM_VERSION` and `BUILDTOOL_IMAGE`
    (from `GOLANG_VERSION`). If the branch is already up to date, it says so and changes nothing.
@@ -61,7 +66,7 @@ Check for a new tag at least every week, and whenever a CVE affecting ingress-ng
    - `images/kube-webhook-certgen/rootfs/Dockerfile`: mirror it in `stratio/kube-webhook-certgen.Dockerfile`;
    - `charts/ingress-nginx/values.yaml`: image keys set by `stratio/chart.sh` (it fails if a new default image appears);
    - `.github/workflows`: see below.
-4. Push the branch to your fork and open a PR to `branch-1.15` titled
+4. Push the branch to your fork and open a PR to `branch-1.15-0.1` titled
    `Sync chainguard-forks controller-v<version>`, **without a Jira key**: a merged PR with a key moves the
    Jira issue to QA.
 5. When the PR build is green, merge it and release. Then bump the version in KEOS (see below).
@@ -70,7 +75,7 @@ Check for a new tag at least every week, and whenever a CVE affecting ingress-ng
 Keep upstream's version of every upstream file plus that line, then
 `git add -A && git commit --no-edit && stratio/sync-upstream.sh`.
 
-**Moving to another line** (e.g. v1.16): `LINE=1.16 stratio/sync-upstream.sh`, in a new `branch-1.16`.
+**Moving to another line** (e.g. v1.16): `LINE=1.16 stratio/sync-upstream.sh`, in a new `branch-1.16-<X.Y>`.
 
 ## GitHub Actions must stay disabled
 
