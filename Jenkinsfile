@@ -7,8 +7,7 @@ hose {
     BUILDTOOL_MEMORY_REQUEST = '1024Mi'
     BUILDTOOL_MEMORY_LIMIT = '4096Mi'
     DEVTIMEOUT = 120                           // ingress-nginx-base compiles nginx and its modules
-    VERSIONING_TYPE = 'stratioVersion-3-3'     // <UPSTREAM_VERSION>-<VERSION>, e.g. 1.15.20-0.1.0
-    UPSTREAM_VERSION = '1.15.20'               // chainguard-forks tag controller-v<UPSTREAM_VERSION>
+    VERSIONING_TYPE = 'semver'                 // VERSION = the chainguard-forks tag built, controller-v<VERSION>
     DEPLOYONPRS = true
     GRYPE_TEST = true                          // the controller also pulls its base from the grype registry (DEV)
 

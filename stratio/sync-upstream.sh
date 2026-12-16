@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Merges the latest chainguard-forks/ingress-nginx tag of the current line (controller-v<major.minor>.*) and
-# bumps UPSTREAM_VERSION and BUILDTOOL_IMAGE in the Jenkinsfile. Idempotent: run it again after resolving a
-# conflict, or to check that the branch is up to date. Procedure: stratio/README.md, "Syncing with upstream".
-#   stratio/sync-upstream.sh            # line taken from UPSTREAM_VERSION (1.15.20 -> controller-v1.15.*)
+# Merges the latest chainguard-forks/ingress-nginx tag of the current line (controller-v<major.minor>.*), and sets
+# VERSION to that tag (<tag>-SNAPSHOT) and BUILDTOOL_IMAGE to its GOLANG_VERSION. Idempotent: run it again after
+# resolving a conflict, or to check that the branch is up to date. Procedure: stratio/README.md, "Syncing with upstream".
+#   stratio/sync-upstream.sh            # line taken from VERSION (1.15.20-SNAPSHOT -> controller-v1.15.*)
 #   LINE=1.16 stratio/sync-upstream.sh  # move to another line
 set -euo pipefail
 
@@ -14,7 +14,8 @@ if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   exit 1
 fi
 
-current=$(sed -nE "s/^[[:space:]]*UPSTREAM_VERSION = '([^']+)'.*/\1/p" Jenkinsfile)
+current=$(<VERSION)
+current="${current%-SNAPSHOT}"
 line="${LINE:-${current%.*}}"
 
 # Upstream tags go to their own namespace, so they never end up in Stratio/ingress-nginx.
@@ -27,15 +28,18 @@ if [[ -z "${latest}" ]]; then
   exit 1
 fi
 new="${latest#controller-v}"
+tag="refs/upstream-tags/${latest}"
 
-if [[ "${new}" == "${current}" ]]; then
-  echo "Up to date with ${latest}."
-  exit 0
-fi
-
-if ! git merge-base --is-ancestor "refs/upstream-tags/${latest}" HEAD; then
-  if ! git merge --no-ff --no-edit -m "Merge ${latest} from chainguard-forks/ingress-nginx" \
-       "refs/upstream-tags/${latest}"; then
+merged=
+if ! git merge-base --is-ancestor "${tag}" HEAD; then
+  # Upstream files that stratio/ depends on: listed before merging, so that a conflict does not hide them.
+  changed=$(git diff --name-only "$(git merge-base HEAD "${tag}")" "${tag}" -- \
+    Makefile build/build.sh rootfs/Dockerfile images/nginx/rootfs/Dockerfile \
+    images/kube-webhook-certgen/rootfs/Dockerfile charts/ingress-nginx/values.yaml .github/workflows)
+  if [[ -n "${changed}" ]]; then
+    printf 'Review these upstream changes in the PR, stratio/ depends on them:\n%s\n\n' "${changed}"
+  fi
+  if ! git merge --no-ff --no-edit -m "Merge ${latest} from chainguard-forks/ingress-nginx" "${tag}"; then
     cat >&2 <<EOF
 
 Conflict merging ${latest}. Stratio only adds files, plus the first line of the Makefile
@@ -44,24 +48,23 @@ Conflict merging ${latest}. Stratio only adds files, plus the first line of the 
 EOF
     exit 1
   fi
+  merged=1
 fi
 
+# After a final release hose sets VERSION to the next patch, which upstream may not have tagged yet: never go back.
+if [[ "$(printf '%s\n' "${current}" "${new}" | sort -V | tail -n 1)" != "${current}" ]]; then
+  echo "${new}-SNAPSHOT" > VERSION
+fi
 go_version=$(<GOLANG_VERSION)
-sed -i -E \
-  -e "s/^([[:space:]]*UPSTREAM_VERSION = ')[^']+'/\1${new}'/" \
-  -e "s/^([[:space:]]*BUILDTOOL_IMAGE = 'golang:)[^']+'/\1${go_version}'/" \
-  Jenkinsfile
-git commit --quiet -m "Bump UPSTREAM_VERSION to ${new} (golang ${go_version})" Jenkinsfile
+sed -i -E "s/^([[:space:]]*BUILDTOOL_IMAGE = 'golang:)[^']+'/\1${go_version}'/" Jenkinsfile
 
-echo "Merged ${latest} and set UPSTREAM_VERSION = '${new}', BUILDTOOL_IMAGE = 'golang:${go_version}'."
-
-# Upstream files that stratio/ depends on: review them in the PR.
-previous="refs/upstream-tags/controller-v${current}"
-if git rev-parse --quiet --verify "${previous}" >/dev/null; then
-  changed=$(git diff --name-only "${previous}" "refs/upstream-tags/${latest}" -- \
-    Makefile build/build.sh rootfs/Dockerfile images/nginx/rootfs/Dockerfile \
-    images/kube-webhook-certgen/rootfs/Dockerfile charts/ingress-nginx/values.yaml .github/workflows)
-  if [[ -n "${changed}" ]]; then
-    printf '\nReview these upstream changes, stratio/ depends on them:\n%s\n' "${changed}"
+if ! git diff --quiet -- VERSION Jenkinsfile; then
+  git commit --quiet -m "Build ${latest}: VERSION $(<VERSION), golang ${go_version}" VERSION Jenkinsfile
+elif [[ -z "${merged}" ]]; then
+  echo "Up to date with ${latest} (VERSION $(<VERSION))."
+  if [[ "${current}" != "${new}" ]]; then
+    echo "VERSION is the next patch set by the last release, not an upstream tag yet: there is nothing to release."
   fi
+  exit 0
 fi
+echo "Synced with ${latest}: VERSION $(<VERSION), BUILDTOOL_IMAGE golang:${go_version}."

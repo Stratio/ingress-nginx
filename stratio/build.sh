@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the controller binaries (upstream build/build.sh, without build/run-in-docker.sh) and kube-webhook-certgen.
-# Usage: stratio/build.sh <version> [<base image>]   (hose passes the full version, e.g. 1.15.20-0.1.0-SNAPSHOT)
+# Usage: stratio/build.sh <version> [<base image>]   (hose passes the full version, e.g. 1.15.20-SNAPSHOT)
 set -euo pipefail
 
 version="${1:?usage: $0 <version> [<base image>]}"

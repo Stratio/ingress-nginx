@@ -4,14 +4,11 @@
 [chainguard-forks/ingress-nginx](https://github.com/chainguard-forks/ingress-nginx), which keeps backporting CVE
 fixes to the v1.15 line but publishes neither images nor charts.
 
-`branch-1.15-0.1` is upstream's code plus **new files only**, so that merging upstream never conflicts:
+`branch-1.15` is upstream's code plus **new files only**, so that merging upstream never conflicts:
 `Jenkinsfile`, `VERSION`, `stratio/` and the first line of the `Makefile` (`-include stratio/stratio.mk`).
 The `branch-1.x` branches built from kubernetes/ingress-nginx are legacy.
 
-The CI requires the name `branch-<upstream line>-<X.Y of VERSION>`: `1.15` must be a prefix of
-`UPSTREAM_VERSION` and `0.1` the start of `VERSION`. That is why syncing with upstream (`1.15.20` → `1.15.21`) keeps
-the branch, and bumping `VERSION` to `0.2.0` needs a new `branch-1.15-0.2`. The release job takes its branch from
-`NEXT_VERSION` the same way: `1.15-0.1.0` releases `1.15.<upstream patch>-0.1.0` from `branch-1.15-0.1`.
+The CI requires the name `branch-<X.Y of VERSION>`, so `branch-1.15` serves the whole v1.15 line.
 
 ## Artifacts
 
@@ -26,17 +23,22 @@ Built by Jenkins (hose) on every push and PR. All of them get the same version:
 
 ## Version
 
-`VERSIONING_TYPE = 'stratioVersion-3-3'`: `<UPSTREAM_VERSION>-<VERSION>`, e.g. `1.15.20-0.1.0`.
-`UPSTREAM_VERSION` (Jenkinsfile) is the upstream tag `controller-v<UPSTREAM_VERSION>`. `VERSION` is the Stratio
-part, managed by hose releases. Upstream's `TAG` file and the version in `Chart.yaml` are not updated by Chainguard,
-so they are not used.
+The version is the upstream tag that is built: `VERSION` `1.15.20-SNAPSHOT` builds `controller-v1.15.20`, and its
+release is `1.15.20` (`VERSIONING_TYPE = 'semver'`). Stratio releases no changes of its own: every release is an
+upstream tag, set in `VERSION` by `stratio/sync-upstream.sh`. Upstream's `TAG` file and the version in `Chart.yaml`
+are not updated by Chainguard, so they are not used.
+
+**Release** from `branch-1.15`, right after a sync: first a prerelease, `NEXT_VERSION=1.15.20-BUILD`, then the final
+release, `NEXT_VERSION=1.15.20`. hose only releases the version in `VERSION`, and a final release needs a
+prerelease of it. Afterwards hose sets `VERSION` to the next patch (`1.15.21-SNAPSHOT`), which upstream may not have
+tagged: do not release it until a sync has merged that tag. The next sync sets `VERSION` to the tag it merges.
 
 ## Build locally
 
 ```bash
 # Binaries (what doPackage runs), in the same image as the CI:
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOMODCACHE=/tmp/gomod -v "$PWD:/src" -w /src \
-  golang:"$(cat GOLANG_VERSION)" make package version=1.15.20-0.1.0-SNAPSHOT GOCACHE=/tmp
+  golang:"$(cat GOLANG_VERSION)" make package version=1.15.20-SNAPSHOT GOCACHE=/tmp
 # Images, in this order: the controller is built on top of the base
 docker build -t ingress-nginx-base:dev images/nginx/rootfs     # compiles nginx: slow
 docker build -t ingress-nginx-controller:dev --build-arg BASE_IMAGE=ingress-nginx-base:dev \
@@ -44,7 +46,7 @@ docker build -t ingress-nginx-controller:dev --build-arg BASE_IMAGE=ingress-ngin
 sed 's|^FROM |FROM qa.int.stratio.com/|' stratio/kube-webhook-certgen.Dockerfile |   # as the CI does, see below
   docker build -t ingress-nginx-kube-webhook-certgen:dev -f - images/kube-webhook-certgen/rootfs
 # Chart (needs helm), in target/:
-make stratio-chart version=1.15.20-0.1.0-SNAPSHOT
+make stratio-chart version=1.15.20-SNAPSHOT
 ```
 
 The CI prefixes every base image with its pull registry (`qa.int.stratio.com/`), except in `FROM` lines that
@@ -59,9 +61,9 @@ which writes `target/controller.Dockerfile`: `rootfs/Dockerfile` with that image
 For now this is a **manual** process. Chainguard tags `controller-v1.15.*` on Mondays when there are changes.
 Check for a new tag at least every week, and whenever a CVE affecting ingress-nginx is published.
 
-1. From an up-to-date `branch-1.15-0.1`, create a branch: `git switch -c sync/upstream branch-1.15-0.1`.
+1. From an up-to-date `branch-1.15`, create a branch: `git switch -c sync/upstream branch-1.15`.
 2. Run `stratio/sync-upstream.sh`. It fetches the upstream tags (into `refs/upstream-tags/`, never pushed),
-   merges the latest one of the line and commits the new `UPSTREAM_VERSION` and `BUILDTOOL_IMAGE`
+   merges the latest one of the line and commits `VERSION` set to that tag and `BUILDTOOL_IMAGE`
    (from `GOLANG_VERSION`). If the branch is already up to date, it says so and changes nothing.
 3. If it lists upstream changes in files that `stratio/` depends on, check them:
    - `build/build.sh`, `Makefile`: variables and outputs used by `stratio/build.sh`;
@@ -71,16 +73,17 @@ Check for a new tag at least every week, and whenever a CVE affecting ingress-ng
    - `images/kube-webhook-certgen/rootfs/Dockerfile`: mirror it in `stratio/kube-webhook-certgen.Dockerfile`;
    - `charts/ingress-nginx/values.yaml`: image keys set by `stratio/chart.sh` (it fails if a new default image appears);
    - `.github/workflows`: see below.
-4. Push the branch to your fork and open a PR to `branch-1.15-0.1` titled
+4. Push the branch to your fork and open a PR to `branch-1.15` titled
    `Sync chainguard-forks controller-v<version>`, **without a Jira key**: a merged PR with a key moves the
    Jira issue to QA.
-5. When the PR build is green, merge it and release. Then bump the version in KEOS (see below).
+5. When the PR build is green, merge it and release that version (see "Version"). Then bump the version in KEOS
+   (see below).
 
 **Conflicts.** Stratio only adds files, so a conflict can only come from the first line of the `Makefile`.
 Keep upstream's version of every upstream file plus that line, then
 `git add -A && git commit --no-edit && stratio/sync-upstream.sh`.
 
-**Moving to another line** (e.g. v1.16): `LINE=1.16 stratio/sync-upstream.sh`, in a new `branch-1.16-<X.Y>`.
+**Moving to another line** (e.g. v1.16): `LINE=1.16 stratio/sync-upstream.sh`, in a new `branch-1.16`.
 
 ## GitHub Actions must stay disabled
 
