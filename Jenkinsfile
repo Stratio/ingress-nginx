@@ -6,7 +6,7 @@ hose {
     BUILDTOOL_IMAGE = 'golang:1.26.12'        // = GOLANG_VERSION; stratio/sync-upstream.sh keeps it in sync
     BUILDTOOL_MEMORY_REQUEST = '1024Mi'
     BUILDTOOL_MEMORY_LIMIT = '4096Mi'
-    DEVTIMEOUT = 120                           // ingress-nginx-base compiles nginx and its modules
+    DEVTIMEOUT = 60                            // ~18 min per build, most of it ingress-nginx-base compiling nginx
     VERSIONING_TYPE = 'semver'                 // VERSION = the chainguard-forks tag built, controller-v<VERSION>
     DEPLOYONPRS = true
     GRYPE_TEST = true                          // the controller also pulls its base from the grype registry (DEV)
