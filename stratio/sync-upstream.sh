@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Merges the latest chainguard-forks/ingress-nginx tag of the current line (controller-v<major.minor>.*), and sets
-# VERSION to that tag (<tag>-SNAPSHOT) and BUILDTOOL_IMAGE to its GOLANG_VERSION. Idempotent: run it again after
-# resolving a conflict, or to check that the branch is up to date. Procedure: stratio/README.md, "Syncing with upstream".
+# Merges the latest chainguard-forks/ingress-nginx tag of the current line (controller-v<major.minor>.*), sets
+# VERSION to that tag (<tag>-SNAPSHOT) and BUILDTOOL_IMAGE to its GOLANG_VERSION, and adds its CHANGELOG.md section.
+# Idempotent: run it again after resolving a conflict, or to check that the branch is up to date.
+# Procedure: stratio/README.md, "Syncing with upstream".
 #   stratio/sync-upstream.sh            # line taken from VERSION (1.15.20-SNAPSHOT -> controller-v1.15.*)
 #   LINE=1.16 stratio/sync-upstream.sh  # move to another line
 set -euo pipefail
@@ -43,7 +44,8 @@ if ! git merge-base --is-ancestor "${tag}" HEAD; then
     cat >&2 <<EOF
 
 Conflict merging ${latest}. Stratio only adds files, plus the first line of the Makefile
-(-include stratio/stratio.mk): keep upstream's version of everything else and that line. Then:
+(-include stratio/stratio.mk), and renames upstream's Changelog.md to CHANGELOG.md: keep upstream's version
+of everything else and that line (and upstream's changes to Changelog.md in CHANGELOG.md). Then:
   git add -A && git commit --no-edit && stratio/sync-upstream.sh
 EOF
     exit 1
@@ -57,9 +59,16 @@ if [[ "$(printf '%s\n' "${current}" "${new}" | sort -V | tail -n 1)" != "${curre
 fi
 go_version=$(<GOLANG_VERSION)
 sed -i -E "s/^([[:space:]]*BUILDTOOL_IMAGE = 'golang:)[^']+'/\1${go_version}'/" Jenkinsfile
+# hose only releases a version whose "## <version> (upcoming)" section in CHANGELOG.md lists something.
+if [[ "$(<VERSION)" == "${new}-SNAPSHOT" ]] && ! grep -q "^## ${new//./\\.} (" CHANGELOG.md; then
+  awk -v entry="## ${new} (upcoming)\n\n* Sync with chainguard-forks/ingress-nginx ${latest}\n" \
+    '!done && /^## / { print entry; done = 1 } { print } END { if (!done) print "\n" entry }' \
+    CHANGELOG.md > CHANGELOG.md.new
+  mv CHANGELOG.md.new CHANGELOG.md
+fi
 
-if ! git diff --quiet -- VERSION Jenkinsfile; then
-  git commit --quiet -m "Build ${latest}: VERSION $(<VERSION), golang ${go_version}" VERSION Jenkinsfile
+if ! git diff --quiet -- VERSION Jenkinsfile CHANGELOG.md; then
+  git commit --quiet -m "Build ${latest}: VERSION $(<VERSION), golang ${go_version}" VERSION Jenkinsfile CHANGELOG.md
 elif [[ -z "${merged}" ]]; then
   echo "Up to date with ${latest} (VERSION $(<VERSION))."
   if [[ "${current}" != "${new}" ]]; then
