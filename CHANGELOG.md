@@ -1,5 +1,18 @@
 # Changelog
 
+Stratio builds of [chainguard-forks/ingress-nginx](https://github.com/chainguard-forks/ingress-nginx): the
+`ingress-nginx` chart and the `ingress-nginx-controller` and `ingress-nginx-kube-webhook-certgen` images. Each version
+is the chainguard-forks tag it builds (`controller-v<version>`). Upstream's changes are in [changelog/](changelog) and
+in the chainguard-forks releases. How this branch is built, synced and released: [stratio/README.md](stratio/README.md).
+
+## 1.15.20 (upcoming)
+
+* [PLT-5543] Build chainguard-forks/ingress-nginx `controller-v1.15.20` with the Stratio CI: the `ingress-nginx` chart and the `ingress-nginx-controller` and `ingress-nginx-kube-webhook-certgen` images, all versioned `1.15.20`. The controller runs on an nginx base built from `images/nginx/rootfs`, with Chainguard's CVE backports, instead of upstream's frozen `NGINX_BASE`
+
+## Previous development
+
+kubernetes/ingress-nginx's changelog up to v1.5.1, from its `Changelog.md`:
+
 All New change are in [Changelog](./changelog)
 
 ### 1.5.1

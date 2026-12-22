@@ -4,11 +4,17 @@
 [chainguard-forks/ingress-nginx](https://github.com/chainguard-forks/ingress-nginx), which keeps backporting CVE
 fixes to the v1.15 line but publishes neither images nor charts.
 
-`branch-1.15` is upstream's code plus **new files only**, so that merging upstream never conflicts:
+`branch-1.15` is upstream's code plus **new files only**, so that merging upstream almost never conflicts:
 `Jenkinsfile`, `VERSION`, `stratio/` and the first line of the `Makefile` (`-include stratio/stratio.mk`).
-The `branch-1.x` branches built from kubernetes/ingress-nginx are legacy.
+The one exception is upstream's `Changelog.md`, renamed to `CHANGELOG.md` because hose requires that name (both cannot
+coexist on case-insensitive filesystems): the Stratio versions go on top, and upstream's old changelog stays under
+`## Previous development`. The `branch-1.x` branches built from kubernetes/ingress-nginx are legacy.
 
-The CI requires the name `branch-<X.Y of VERSION>`, so `branch-1.15` serves the whole v1.15 line.
+The CI requires the name `branch-<X.Y of VERSION>`, so `branch-1.15` serves the whole v1.15 line. It is the
+repository's default branch. `main` keeps the legacy fork, which is no longer built, and a bootstrap-only
+`Jenkinsfile`: the Release job always runs `main`'s `Jenkinsfile` first, which loads hose, computes the release branch
+from `NEXT_VERSION` and reloads that branch's `Jenkinsfile`. Keep it (with `@Library('libpipelines')` and
+`VERSIONING_TYPE = 'semver'`), or no release starts.
 
 ## Artifacts
 
@@ -32,6 +38,10 @@ are not updated by Chainguard, so they are not used.
 release, `NEXT_VERSION=1.15.20`. hose only releases the version in `VERSION`, and a final release needs a
 prerelease of it. Afterwards hose sets `VERSION` to the next patch (`1.15.21-SNAPSHOT`), which upstream may not have
 tagged: do not release it until a sync has merged that tag. The next sync sets `VERSION` to the tag it merges.
+
+hose also requires a `## <version> (upcoming)` section in `CHANGELOG.md` that lists at least one change (`* ...`);
+otherwise the release fails. `stratio/sync-upstream.sh` adds it when it sets `VERSION`; add any Stratio note there.
+Keep `## Previous development` below the Stratio versions: without it, hose rewrites the whole file on release.
 
 ## Build locally
 
@@ -63,8 +73,9 @@ Check for a new tag at least every week, and whenever a CVE affecting ingress-ng
 
 1. From an up-to-date `branch-1.15`, create a branch: `git switch -c sync/upstream branch-1.15`.
 2. Run `stratio/sync-upstream.sh`. It fetches the upstream tags (into `refs/upstream-tags/`, never pushed),
-   merges the latest one of the line and commits `VERSION` set to that tag and `BUILDTOOL_IMAGE`
-   (from `GOLANG_VERSION`). If the branch is already up to date, it says so and changes nothing.
+   merges the latest one of the line and commits `VERSION` set to that tag, `BUILDTOOL_IMAGE`
+   (from `GOLANG_VERSION`) and the `CHANGELOG.md` section of that version. If the branch is already up to date, it
+   says so and changes nothing.
 3. If it lists upstream changes in files that `stratio/` depends on, check them:
    - `build/build.sh`, `Makefile`: variables and outputs used by `stratio/build.sh`;
    - `rootfs/Dockerfile`: its `FROM ${BASE_IMAGE}` line, which `stratio/build.sh` replaces (it fails if it is gone),
@@ -79,15 +90,17 @@ Check for a new tag at least every week, and whenever a CVE affecting ingress-ng
 5. When the PR build is green, merge it and release that version (see "Version"). Then bump the version in KEOS
    (see below).
 
-**Conflicts.** Stratio only adds files, so a conflict can only come from the first line of the `Makefile`.
-Keep upstream's version of every upstream file plus that line, then
-`git add -A && git commit --no-edit && stratio/sync-upstream.sh`.
+**Conflicts.** Stratio only adds files, so a conflict can only come from the first line of the `Makefile` (git
+applies upstream changes to `Changelog.md` to the renamed `CHANGELOG.md`). Keep upstream's version of every upstream
+file plus that line, then `git add -A && git commit --no-edit && stratio/sync-upstream.sh`. If upstream ever adds a
+new `Changelog.md`, merge it into `CHANGELOG.md` and delete it.
 
 **Moving to another line** (e.g. v1.16): `LINE=1.16 stratio/sync-upstream.sh`, in a new `branch-1.16`.
 
 ## GitHub Actions must stay disabled
 
-Upstream's workflows come with every merge. If Actions were enabled in Stratio/ingress-nginx,
+It is disabled in the repository settings. Upstream's workflows come with every merge. If Actions were enabled in
+Stratio/ingress-nginx,
 `controller-release.yml` would create its own tags and releases every Monday, and `ci.yaml` would run upstream's
 e2e suite on every PR.
 
