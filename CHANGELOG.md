@@ -5,7 +5,7 @@ Stratio builds of [chainguard-forks/ingress-nginx](https://github.com/chainguard
 is the chainguard-forks tag it builds (`controller-v<version>`). Upstream's changes are in [changelog/](changelog) and
 in the chainguard-forks releases. How this branch is built, synced and released: [stratio/README.md](stratio/README.md).
 
-## 1.15.21 (upcoming)
+## 1.15.21 (2026-12-30)
 
 * Sync with chainguard-forks/ingress-nginx controller-v1.15.21: go-openapi/swag 0.25.5 → 0.27.1 in the controller and kube-webhook-certgen
 
